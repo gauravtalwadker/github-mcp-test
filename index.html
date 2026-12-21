@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light dark;
+  --paper:#f2f4f6; --panel:#ffffff; --ink:#0f1b2a; --muted:#566475; --line:#d6dce4;
+  --accent:#0a7a74; --on-accent:#ffffff; --accent-weak:#d9f0ee;
+  --warn:#8f5400; --warn-weak:#fdf0d9; --bad:#b3261e; --bad-weak:#fbe3e1; --ok:#1b7a3a;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#0e151d; --panel:#16202b; --ink:#e7edf3; --muted:#9aa8b7; --line:#2a3745;
+    --accent:#4cc7bd; --on-accent:#07201e; --accent-weak:#12333a;
+    --warn:#f0b35a; --warn-weak:#3a2a0e; --bad:#ff8a80; --bad-weak:#3b1a18; --ok:#6fd08c;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+code,pre{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+[hidden]{display:none !important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:600;font-size:16px}
+.bar-right{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--muted)}
+.chip.ok{border-color:var(--ok);color:var(--ok)}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.switch{display:flex;gap:6px;align-items:center;cursor:pointer}
+button{font:inherit;font-size:14px;font-weight:500;border-radius:6px;padding:7px 14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+main{flex:1;width:100%;max-width:780px;margin:0 auto;padding:24px 20px 24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+h1{font-size:26px;line-height:1.25;margin:0 0 8px;font-weight:600;letter-spacing:-.01em}
+h2{font-size:16px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.notice{border:1px solid var(--warn);background:var(--warn-weak);border-radius:8px;padding:12px 14px;margin:0 0 14px;font-size:14px}
+.notice.err{border-color:var(--bad);background:var(--bad-weak)}
+.notice ul{margin:6px 0 0;padding-left:20px}
+details.admin{margin-top:16px;font-size:14px}
+details.admin summary{cursor:pointer;color:var(--muted)}
+details.admin ol{padding-left:20px;margin:8px 0}
+details.admin code{font-size:12px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:1px 5px;word-break:break-all}
+.log{display:flex;flex-direction:column;gap:16px}
+.msg-user{align-self:flex-end;max-width:85%;background:var(--accent-weak);border:1px solid var(--line);border-radius:12px 12px 2px 12px;padding:8px 13px;white-space:pre-wrap;word-wrap:break-word}
+.msg-bot{max-width:100%}
+.bot-body p{margin:0 0 .6em}
+.bot-body ul,.bot-body ol{margin:0 0 .6em;padding-left:22px}
+.bot-body p.hd{font-weight:600}
+.bot-body pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font-size:13px;margin:0 0 .6em}
+.bot-body code{font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.bot-body pre code{border:0;padding:0;background:none}
+.bot-body a{color:var(--accent)}
+.status-line{color:var(--muted);font-size:13px;margin:0}
+.consent{margin-top:10px;border:1px solid var(--accent);background:var(--panel);border-radius:10px;padding:14px 16px}
+.consent p{margin:0 0 10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+a.btn{display:inline-block;text-decoration:none;font-weight:500;border-radius:6px;padding:7px 14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent)}
+.activity{display:none;margin-top:8px;font-size:12px}
+body.show-activity .activity{display:block}
+.activity details{border:1px solid var(--line);border-radius:6px;margin-top:4px;background:var(--panel)}
+.activity summary{cursor:pointer;padding:4px 10px;color:var(--muted)}
+.activity pre{margin:0;padding:8px 10px;border-top:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+.welcome{margin:8px 0 22px}
+.suggest{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.suggest button{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-weight:400}
+.suggest button:hover{border-color:var(--accent)}
+.composer{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 20px 16px}
+.composer form{max-width:780px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+textarea{flex:1;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);resize:none;max-height:160px}
+.field{margin:0 0 14px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field p{margin:4px 0 0}
+input[type=text],input[type=password]{width:100%;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+input.mono,#paste-token{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+#paste-token{width:100%;flex:none;resize:vertical;margin:8px 0}
+.switch.block{margin:0 0 14px;font-size:14px;color:var(--ink)}
+.fine{max-width:780px;margin:6px auto 0;font-size:12px;color:var(--muted)}
+@media (prefers-reduced-motion: no-preference){ .msg-bot,.msg-user{animation:in .15s ease-out} @keyframes in{from{opacity:0}to{opacity:1}} }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">GitHub assistant</div>
+  <div class="bar-right">
+    <span class="chip" id="gh-chip" hidden>GitHub: not checked yet</span>
+    <label class="switch" id="activity-switch" hidden><input type="checkbox" id="show-activity"> Show activity</label>
+    <span id="who"></span>
+    <button type="button" class="ghost" id="settings-btn" hidden>Settings</button>
+    <button type="button" class="ghost" id="signout" hidden>Sign out</button>
+  </div>
+</header>
+
+<main id="main">
+  <div id="filebanner"></div>
+  <section id="notconfigured" class="card" hidden></section>
+  <section id="settings" hidden></section>
+
+  <section id="signin" class="card" hidden>
+    <h1>Sign in to use the GitHub assistant</h1>
+    <p class="muted">Use your company account. The first time you ask for something from GitHub, you will be asked to approve access once. After that, the assistant works with your own GitHub permissions.</p>
+    <div id="signin-error"></div>
+    <div class="row"><button type="button" id="signin-btn">Sign in with Okta</button></div>
+  </section>
+
+  <section id="chat" hidden>
+    <div class="welcome" id="welcome">
+      <h1 id="hello">Hi</h1>
+      <p class="muted">Ask about your GitHub issues, pull requests and commits. I can also create an issue or add a comment after you confirm.</p>
+      <div class="suggest" id="suggest"></div>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+</main>
+
+<div class="composer" id="composer" hidden>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Ask about your GitHub work" aria-label="Message"></textarea>
+    <button type="submit" id="send">Send</button>
+  </form>
+  <p class="fine">Answers come from GitHub through your own account. Check anything important before you act on it.</p>
+</div>
+
+<script>
+/* ======================================================================================
+   Presenter: set these once before you share the page. They are not secrets.
+   (The gateway URL and the OpenAI key are entered by the person using the page.)
+   ====================================================================================== */
+const CONFIG = {
+  OKTA_ISSUER: "https://<OKTA_DOMAIN>/oauth2/default",   // the authorization server your gateway trusts
+  OKTA_CLIENT_ID: "<OKTA_SPA_CLIENT_ID>",                 // Okta Single-Page App (Authorization Code with PKCE, no secret)
+  OKTA_SCOPES: "openid profile email mcp.access",
+  REDIRECT_URI: "",                                       // leave empty: the page's own address is used
+  GATEWAY_URL: "",                                        // optional prefill, e.g. https://<GATEWAY_HOST>/github-mcp/
+  DEFAULT_REPO: "",                                       // optional, e.g. <GITHUB_USER>/mulesoft-mcp-token-broker-demo
+  MODEL: "gpt-4.1",                                       // a standard chat model with function calling
+  OPENAI_BASE_URL: "https://api.openai.com/v1",
+  ALLOWED_TOOLS: [
+    "get_me","search_repositories","search_issues","search_pull_requests","search_commits","search_code",
+    "list_issues","issue_read","list_commits","get_commit","list_branches","list_pull_requests",
+    "pull_request_read","get_file_contents","list_releases","issue_write","add_issue_comment"
+  ]
+};
+
+const AUTH_TOOL = "get_authorization_link", PROTOCOL = "2025-06-18";
+const SKEY = "ghassistant.session", PKEY = "ghassistant.pkce", SETKEY = "ghassistant.settings", KEYKEY = "ghassistant.openai", NOAUTO = "ghassistant.noauto", OKTAKEY = "ghassistant.okta";
+let OKTA_BAKED = false;
+const $ = (s, r=document) => r.querySelector(s);
+const isPlaceholder = v => !v || /[<>]/.test(v);
+const scrub = t => String(t).replace(/Bearer\s+[\w.\-~+\/=]+/g, "Bearer [hidden]").replace(/sk-[\w-]{8,}/g, "sk-[hidden]").replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[token hidden]");
+function h(tag, attrs={}, ...kids){
+  const el = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, "");
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) { if (k == null) continue; el.append(k.nodeType ? k : document.createTextNode(String(k))); }
+  return el;
+}
+
+/* ---------- Settings: gateway URL and OpenAI key (the two things the user enters) ---------- */
+const S = { gateway:"", key:"" };
+const withSlash = u => /^https:\/\//.test(u) ? u.trim().replace(/\/*$/, "/") : u;
+function loadSettings(){
+  OKTA_BAKED = oktaConfigured();
+  try { const o = JSON.parse(localStorage.getItem(OKTAKEY) || "{}"); if (!OKTA_BAKED) { if (o.issuer) CONFIG.OKTA_ISSUER = o.issuer; if (o.clientId) CONFIG.OKTA_CLIENT_ID = o.clientId; } } catch {}
+  try { const s = JSON.parse(localStorage.getItem(SETKEY) || "{}"); S.gateway = s.gateway || ""; } catch {}
+  if (!S.gateway && !isPlaceholder(CONFIG.GATEWAY_URL)) S.gateway = CONFIG.GATEWAY_URL;
+  S.gateway = withSlash(S.gateway);
+  S.key = sessionStorage.getItem(KEYKEY) || localStorage.getItem(KEYKEY) || "";
+}
+const settingsReady = () => /^https:\/\/\S+$/.test(S.gateway) && !!S.key;
+
+/* ---------- Okta sign-in: Authorization Code with PKCE, no client secret ---------- */
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const rand = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const redirectUri = () => CONFIG.REDIRECT_URI || (location.origin + location.pathname);
+const oktaConfigured = () => !isPlaceholder(CONFIG.OKTA_ISSUER) && !isPlaceholder(CONFIG.OKTA_CLIENT_ID);
+const issuer = () => CONFIG.OKTA_ISSUER.replace(/\/$/, "");
+function parseJwt(t){
+  const p = t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(p + "=".repeat((4 - p.length % 4) % 4)), c => c.charCodeAt(0))));
+}
+async function startLogin(){
+  sessionStorage.removeItem(NOAUTO);
+  const verifier = rand(48), state = rand(16), nonce = rand(16);
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  sessionStorage.setItem(PKEY, JSON.stringify({ verifier, state, nonce }));
+  const q = new URLSearchParams({ response_type:"code", client_id:CONFIG.OKTA_CLIENT_ID, redirect_uri:redirectUri(), scope:CONFIG.OKTA_SCOPES,
+    state, nonce, code_challenge:challenge, code_challenge_method:"S256" });
+  location.assign(issuer() + "/v1/authorize?" + q);
+}
+async function finishLogin(params){
+  const saved = JSON.parse(sessionStorage.getItem(PKEY) || "null");
+  sessionStorage.removeItem(PKEY);
+  history.replaceState({}, "", location.pathname);
+  if (params.get("error")) throw new Error(params.get("error_description") || params.get("error"));
+  if (!saved || saved.state !== params.get("state")) throw new Error("The sign-in response did not match this browser session. Try signing in again.");
+  let res;
+  try {
+    res = await fetch(issuer() + "/v1/token", { method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" },
+      body:new URLSearchParams({ grant_type:"authorization_code", client_id:CONFIG.OKTA_CLIENT_ID, redirect_uri:redirectUri(), code:params.get("code"), code_verifier:saved.verifier }) });
+  } catch (e) {
+    throw new Error("The browser could not reach Okta's token endpoint. An admin must add " + location.origin + " as a CORS trusted origin in Okta.");
+  }
+  const tok = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(tok.error_description || tok.error || ("Okta returned HTTP " + res.status));
+  const claims = tok.id_token ? parseJwt(tok.id_token) : {};
+  if (claims.nonce && claims.nonce !== saved.nonce) throw new Error("The sign-in response failed the nonce check. Try signing in again.");
+  const session = { access_token:tok.access_token, expires_at:Date.now() + (tok.expires_in || 3600) * 1000,
+    name:claims.name || "", email:claims.email || claims.preferred_username || "" };
+  sessionStorage.setItem(SKEY, JSON.stringify(session));
+  return session;
+}
+const loadSession = () => { try { const s = JSON.parse(sessionStorage.getItem(SKEY) || "null"); return s && s.expires_at > Date.now() + 30000 ? s : null; } catch { return null; } };
+function signOut(){ sessionStorage.removeItem(SKEY); sessionStorage.setItem(NOAUTO, "1"); location.assign(location.pathname); }
+const reauth = () => { sessionStorage.removeItem(SKEY); startLogin(); };
+
+/* ---------- Small markdown renderer (DOM only, no innerHTML) ---------- */
+function inline(text){
+  const frag = document.createDocumentFragment(), re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    const t = m[0];
+    if (t[0] === "`") frag.append(h("code",{}, t.slice(1,-1)));
+    else if (t.startsWith("**")) frag.append(h("strong",{}, t.slice(2,-2)));
+    else { const mm = t.match(/^\[([^\]]+)\]\((https?:[^)]+)\)$/); frag.append(h("a",{href:mm[2],target:"_blank",rel:"noopener noreferrer"}, mm[1])); }
+    last = re.lastIndex;
+  }
+  if (last < text.length) frag.append(text.slice(last));
+  return frag;
+}
+function renderMd(text){
+  const root = document.createElement("div"), lines = text.split("\n");
+  let para = [], list = null;
+  const flush = () => { if (para.length) { const p = h("p"); para.forEach((l,i) => { if (i) p.append(h("br")); p.append(inline(l)); }); root.append(p); para = []; } };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("```")) { flush(); list = null; const code = []; i++; while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++; } root.append(h("pre",{}, h("code",{}, code.join("\n")))); continue; }
+    const lm = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/);
+    if (lm) { flush(); const ord = /\d/.test(lm[1]); if (!list || list.tagName !== (ord ? "OL" : "UL")) { list = h(ord ? "ol" : "ul"); root.append(list); } list.append(h("li",{}, inline(lm[2]))); continue; }
+    list = null;
+    if (!line.trim()) { flush(); continue; }
+    const hm = line.match(/^#{1,6}\s+(.*)$/);
+    if (hm) { flush(); root.append(h("p",{class:"hd"}, inline(hm[1]))); continue; }
+    para.push(line);
+  }
+  flush();
+  return root;
+}
+
+/* ---------- MCP client, run by this page against your Omni Gateway (protocol 2025-06-18) ---------- */
+function parseSse(body){
+  const out = []; let data = [];
+  for (const line of (body.split(/\r?\n/).concat(""))) {
+    if (line.startsWith("data:")) data.push(line.slice(5).trim());
+    else if (!line.trim() && data.length) { try { out.push(JSON.parse(data.join(""))); } catch {} data = []; }
+  }
+  return out;
+}
+function mcpError(kind, friendly, extra = {}){ const e = new Error(friendly); e.kind = kind; e.friendly = friendly; Object.assign(e, extra); return e; }
+class Mcp {
+  constructor(url, token){ this.url = url; this.token = token; this.sid = null; this.n = 0; }
+  async post(payload, expectReply = true){
+    const headers = { "Content-Type":"application/json", Accept:"application/json, text/event-stream", Authorization:"Bearer " + this.token };
+    if (this.sid) headers["Mcp-Session-Id"] = this.sid;
+    if (this.sid || payload.method !== "initialize") headers["MCP-Protocol-Version"] = PROTOCOL;
+    let res;
+    try { res = await fetch(this.url, { method:"POST", headers, body:JSON.stringify(payload) }); }
+    catch (err) {
+      throw mcpError("cors", "The browser could not talk to the gateway. Most often the gateway's CORS policy does not allow this page yet. Open Settings, then Gateway requirements, for the exact values.",
+        { detail:"Gateway URL: " + this.url + "\nPage origin: " + location.origin + "\nBrowser message: " + err.message });
+    }
+    const sid = res.headers.get("Mcp-Session-Id"); if (sid) this.sid = sid;
+    const text = await res.text();
+    if (!res.ok) {
+      const auth = res.status === 401 || res.status === 403;
+      throw mcpError(auth ? "auth" : "gateway", auth ? "The company gateway did not accept your session. Sign in again to continue." : "The gateway returned HTTP " + res.status + ".",
+        { status:res.status, detail:scrub("HTTP " + res.status + "\nGateway URL: " + this.url + "\n" + text.slice(0, 800)) });
+    }
+    if (!expectReply || !text.trim()) return null;
+    const msgs = /event-stream/.test(res.headers.get("Content-Type") || "") ? parseSse(text) : [JSON.parse(text)];
+    return msgs.find(m => m && m.id === payload.id) || msgs[msgs.length - 1] || null;
+  }
+  async rpc(method, params){
+    const msg = { jsonrpc:"2.0", id:++this.n, method }; if (params) msg.params = params;
+    const r = await this.post(msg);
+    if (!r) throw mcpError("gateway", "The gateway sent an empty reply to " + method + ".");
+    if (r.error) throw mcpError("gateway", "The gateway reported: " + (r.error.message || JSON.stringify(r.error)), { detail:scrub(JSON.stringify(r.error)) });
+    return r.result || {};
+  }
+  async initialize(){
+    await this.rpc("initialize", { protocolVersion:PROTOCOL, capabilities:{}, clientInfo:{ name:"github-assistant", version:"1.0" } });
+    await this.post({ jsonrpc:"2.0", method:"notifications/initialized" }, false);
+  }
+  async listTools(){
+    let tools = [], cursor;
+    for (let i = 0; i < 10; i++) { const r = await this.rpc("tools/list", cursor ? { cursor } : {}); tools = tools.concat(r.tools || []); cursor = r.nextCursor; if (!cursor) break; }
+    return tools;
+  }
+  async call(name, args){
+    const r = await this.rpc("tools/call", { name, arguments:args });
+    return { text:(r.content || []).filter(c => c.type === "text").map(c => c.text).join("\n"), isError:!!r.isError };
+  }
+}
+async function isConnected(){
+  const m = new Mcp(S.gateway, session.access_token); await m.initialize();
+  return (await m.listTools()).some(t => t.name !== AUTH_TOOL);
+}
+
+/* ---------- Agent: OpenAI function calling in the browser, tools executed through the gateway ---------- */
+const LINK_RE = /https?:\/\/[^\s"'<>)\]]+\/oauth2\/authorize\?aid=[\w-]+/;
+const VERBS = { get_me:"Checking your GitHub profile", list_issues:"Reading issues", issue_read:"Opening the issue", search_issues:"Searching issues",
+  search_pull_requests:"Searching pull requests", search_commits:"Searching commits", search_code:"Searching code", search_repositories:"Searching repositories",
+  list_commits:"Reading commits", get_commit:"Reading a commit", list_branches:"Listing branches", list_pull_requests:"Reading pull requests",
+  pull_request_read:"Reading the pull request", get_file_contents:"Reading files", list_releases:"Reading releases", issue_write:"Writing the issue", add_issue_comment:"Adding the comment" };
+function cleanSchema(n){
+  if (Array.isArray(n)) return n.map(cleanSchema);
+  if (n && typeof n === "object") return Object.fromEntries(Object.entries(n).filter(([k]) => !k.startsWith("x-mcp")).map(([k,v]) => [k, cleanSchema(v)]));
+  return n;
+}
+function toFunction(t){
+  const schema = cleanSchema(t.inputSchema || {}); schema.type = schema.type || "object"; schema.properties = schema.properties || {};
+  return { type:"function", name:t.name, description:(t.description || "").slice(0, 1000), parameters:schema, strict:false };
+}
+function systemPrompt(){
+  const who = session.name || session.email || "the signed-in user";
+  return [
+    "You are a friendly GitHub assistant inside a company app. You act as " + who + " through GitHub tools.",
+    "Answer only from tool results. Never invent issues, commits, files or numbers.",
+    ghLogin ? "The user's GitHub login is " + ghLogin + ". Use it as the owner when the user names a repository without an owner."
+            : "The user's GitHub login is not known yet. When a tool needs an owner and the user did not give one, call get_me first and use its login. Never guess an owner.",
+    "For list_issues, state must be uppercase OPEN or CLOSED.",
+    "Before creating or changing anything (an issue or a comment), state exactly what you will do and wait for the user to confirm in their next message. Never delete, merge or push.",
+    "If a tool call fails or is refused, say so in one sentence and quote the tool's error message in a short code span so the user can act on it.",
+    isPlaceholder(CONFIG.DEFAULT_REPO) ? "" : "If the user does not name a repository, use " + CONFIG.DEFAULT_REPO + ".",
+    "Keep answers concise and use short lists."].filter(Boolean).join("\n");
+}
+async function checkOpenAI(key = S.key){
+  const c = new AbortController(), timer = setTimeout(() => c.abort(), 8000);
+  try {
+    const r = await fetch(CONFIG.OPENAI_BASE_URL.replace(/\/$/,"") + "/models", { headers:{ Authorization:"Bearer " + key }, signal:c.signal });
+    return r.ok ? "yes (HTTP " + r.status + ")" : "yes, but OpenAI answered HTTP " + r.status + (r.status === 401 ? " (the API key was rejected)" : "");
+  } catch (e) { return "no (" + (e.name === "AbortError" ? "no answer within 8 seconds" : e.message) + ")"; }
+  finally { clearTimeout(timer); }
+}
+async function openaiCall(body){
+  let res;
+  try { res = await fetch(CONFIG.OPENAI_BASE_URL.replace(/\/$/,"") + "/responses", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + S.key }, body:JSON.stringify(body) }); }
+  catch (err) {
+    const reach = await checkOpenAI();
+    throw mcpError("openai", "The browser could not complete the request to OpenAI (" + err.message + ").", { detail:"OpenAI reachable from this browser right now: " + reach + "\nPage origin: " + location.origin });
+  }
+  const raw = await res.text();
+  if (!res.ok) {
+    let msg = "HTTP " + res.status; try { msg = JSON.parse(raw).error.message || msg; } catch {}
+    throw mcpError("openai", res.status === 401 ? "OpenAI rejected the API key. Open Settings and check it." : "OpenAI returned an error: " + msg, { detail:scrub("HTTP " + res.status + "\n" + raw.slice(0, 800)) });
+  }
+  return JSON.parse(raw);
+}
+async function agentTurn(convo, hooks){
+  const mcp = new Mcp(S.gateway, session.access_token), trace = [];
+  const gwOrigin = new URL(S.gateway).origin;
+  const link = t => { const m = String(t || "").match(LINK_RE); try { return m && new URL(m[0]).origin === gwOrigin ? m[0] : null; } catch { return null; } };
+  hooks.status("Connecting to GitHub through the gateway");
+  await mcp.initialize();
+  const tools = await mcp.listTools(), names = tools.map(t => t.name);
+  if (names.includes(AUTH_TOOL) && !names.some(n => n !== AUTH_TOOL)) {
+    let url = link((tools.find(t => t.name === AUTH_TOOL) || {}).description);
+    if (!url) { const r = await mcp.call(AUTH_TOOL, {}); url = link(r.text); }
+    if (url) return { consent:url, text:"", trace };
+  }
+  const functions = tools.filter(t => CONFIG.ALLOWED_TOOLS.includes(t.name)).map(toFunction);
+  const items = convo.map(m => ({ role:m.role, content:m.content }));
+  for (let step = 0; step < 8; step++) {
+    hooks.status("Thinking");
+    const response = await openaiCall({ model:CONFIG.MODEL, instructions:systemPrompt(), input:items, tools:functions, store:false });
+    const output = response.output || [], calls = output.filter(o => o.type === "function_call");
+    if (!calls.length) {
+      const text = output.filter(o => o.type === "message").flatMap(o => (o.content || []).filter(c => c.type === "output_text").map(c => c.text)).join("").trim();
+      return { text, trace };
+    }
+    for (const c of calls) {
+      items.push({ type:"function_call", call_id:c.call_id, name:c.name, arguments:c.arguments });
+      hooks.status(VERBS[c.name] || "Using GitHub");
+      let args = {}; try { args = JSON.parse(c.arguments || "{}"); } catch {}
+      let text, error = null;
+      try { const r = await mcp.call(c.name, args); text = r.text; if (r.isError) error = r.text; }
+      catch (e) { if (e.kind === "auth" || e.kind === "cors") throw e; text = error = "Error: " + (e.detail || e.message); }
+      const url = link(text); if (url) return { consent:url, text:"", trace };
+      if (c.name === "get_me" && !error) { const m = text.match(/"login"\s*:\s*"([^"]+)"/); if (m) ghLogin = m[1]; }
+      trace.push({ name:c.name, arguments:c.arguments || "{}", output:text.slice(0, 4000), error });
+      items.push({ type:"function_call_output", call_id:c.call_id, output:text.slice(0, 20000) });
+    }
+  }
+  return { text:"I stopped after too many steps. Please try a narrower question.", trace };
+}
+
+/* ---------- Chat UI ---------- */
+let session = null, convo = [], busy = false, ghLogin = "", waitingCard = null, retriedCard = null;
+function setChip(state){
+  const chip = $("#gh-chip"); chip.hidden = false;
+  chip.className = "chip " + (state === "ok" ? "ok" : state === "needs" ? "warn" : "");
+  chip.textContent = state === "ok" ? "GitHub: connected" : state === "needs" ? "GitHub: needs your approval" : state === "no" ? "GitHub: not connected yet" : "GitHub: not checked yet";
+}
+const scrollDown = () => window.scrollTo({ top:document.body.scrollHeight, behavior:"smooth" });
+function addUser(text){ $("#log").append(h("div",{class:"msg-user"}, text)); scrollDown(); }
+function addBot(){
+  const status = h("p",{class:"status-line"}, "Thinking…"), body = h("div",{class:"bot-body"}), activity = h("div",{class:"activity"});
+  const wrap = h("div",{class:"msg-bot"}, body, status, activity);
+  $("#log").append(wrap); scrollDown();
+  return { wrap, body, status, activity };
+}
+function errorBox(e){
+  return h("div",{class:"notice err",role:"alert"}, e.friendly || e.message,
+    e.detail ? h("details",{class:"admin",open:true}, h("summary",{}, "Technical details (safe to share, tokens are hidden)"),
+      h("pre",{style:"white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:240px;overflow:auto;margin:6px 0 0"}, e.detail)) : null);
+}
+async function runTurn(){
+  if (busy) return;
+  if (!loadSession()) { const b = addBot(); b.status.remove(); b.body.replaceChildren(h("div",{class:"notice"}, "Your session expired. Sign in again to continue."), h("div",{class:"row"}, h("button",{type:"button",onclick:reauth}, "Sign in again"))); return; }
+  session = loadSession();
+  busy = true; $("#send").disabled = true; $("#welcome").hidden = true;
+  const bot = addBot();
+  try {
+    const result = await agentTurn(convo, { status:t => { bot.status.textContent = t + "…"; } });
+    bot.status.remove();
+    const real = result.trace.filter(c => c.name !== AUTH_TOOL), ok = real.filter(c => !c.error);
+    if (retriedCard) { retriedCard.querySelector("span").textContent = result.consent ? "Approval was not detected. Use the new card below." : "Connected."; retriedCard = null; }
+    if (result.consent) {
+      setChip("needs");
+      bot.body.replaceChildren(renderMd("I need access to your GitHub account first."));
+      bot.wrap.append(consentCard(result.consent));
+    } else {
+      if (ok.length) setChip("ok");
+      const failed = real.filter(c => c.error || /^\s*(error|failed)|not found|invalid|missing properties|required/i.test(String(c.output).slice(0, 300)));
+      bot.body.replaceChildren(renderMd(result.text || "I could not get an answer. Please try again."));
+      if (failed.length) bot.wrap.append(h("div",{class:"notice"}, h("details",{open:true}, h("summary",{}, "What GitHub reported (" + failed.map(c => c.name).join(", ") + ")"),
+        failed.map(c => h("pre",{style:"white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0;max-height:200px;overflow:auto"}, scrub(c.name + " " + c.arguments + "\n" + String(c.error || c.output).slice(0, 600)))))));
+      for (const c of result.trace) {
+        let a = c.arguments; try { a = JSON.stringify(JSON.parse(a), null, 2); } catch {}
+        bot.activity.append(h("details",{}, h("summary",{}, c.name + (c.error ? " (error)" : "")), h("pre",{}, "Arguments\n" + a + "\n\n" + (c.error ? "Error\n" + c.error : "Result\n" + c.output))));
+      }
+      convo.push({ role:"assistant", content:result.text || "(no answer)" });
+    }
+  } catch (e) {
+    bot.status.remove(); if (retriedCard) { retriedCard.querySelector("span").textContent = ""; retriedCard = null; }
+    bot.body.replaceChildren(errorBox(e));
+    if (e.kind === "auth") bot.body.append(h("div",{class:"row"}, h("button",{type:"button",onclick:reauth}, "Sign in again")));
+  } finally { busy = false; $("#send").disabled = false; scrollDown(); }
+}
+
+function consentCard(link){
+  const state = h("span",{class:"small muted"});
+  const open = h("a",{class:"btn",href:link,target:"_blank",rel:"noopener noreferrer",onclick:() => { card.dataset.waiting = "1"; waitingCard = card; state.textContent = "Waiting for you to approve in the new tab…"; pollConnection(card, state); }}, "Connect GitHub");
+  const again = h("button",{type:"button",class:"ghost",onclick:() => retry(card)}, "I have connected, continue");
+  const card = h("div",{class:"consent"},
+    h("p",{}, h("strong",{}, "Connect your GitHub account")),
+    h("p",{class:"small muted"}, "You will sign in with your company account, then approve GitHub access once. When you are done, this page notices and carries on with your request."),
+    h("div",{class:"row"}, open, again, state));
+  return card;
+}
+function pollConnection(card, state){
+  if (card._poll) return;
+  const started = Date.now();
+  card._poll = setInterval(async () => {
+    if (!card.dataset.waiting) { clearInterval(card._poll); card._poll = null; return; }
+    if (Date.now() - started > 300000) { clearInterval(card._poll); card._poll = null; state.textContent = "Still waiting. Select the button once you have approved."; return; }
+    if (busy || !loadSession()) return;
+    try { if (await isConnected()) { clearInterval(card._poll); card._poll = null; state.textContent = "Connected. Continuing your request…"; setChip("ok"); retry(card, true); } } catch {}
+  }, 3000);
+}
+function retry(card, fromPoll){
+  if (busy) return;
+  card.dataset.waiting = ""; if (waitingCard === card) waitingCard = null;
+  card.querySelectorAll("a,button").forEach(el => { el.setAttribute("aria-disabled","true"); if (el.tagName === "BUTTON") el.disabled = true; });
+  if (!fromPoll) card.querySelector("span").textContent = "Checking your connection…";
+  retriedCard = card; runTurn();
+}
+window.addEventListener("focus", () => { if (waitingCard && waitingCard.dataset.waiting && !busy) retry(waitingCard); });
+function ask(text){
+  text = text.trim(); if (!text || busy) return;
+  convo.push({ role:"user", content:text }); addUser(text);
+  $("#input").value = ""; autosize(); runTurn();
+}
+const autosize = () => { const t = $("#input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; };
+
+/* ---------- Screens ---------- */
+function hideAll(){ for (const id of ["notconfigured","settings","signin","chat"]) $("#"+id).hidden = true; $("#composer").hidden = true; }
+function oktaSection(){
+  const iss = h("input",{type:"text",id:"set-okiss",class:"mono",autocomplete:"off",spellcheck:"false"}), cid = h("input",{type:"text",id:"set-okcid",class:"mono",autocomplete:"off",spellcheck:"false"});
+  iss.value = isPlaceholder(CONFIG.OKTA_ISSUER) ? "" : CONFIG.OKTA_ISSUER; cid.value = isPlaceholder(CONFIG.OKTA_CLIENT_ID) ? "" : CONFIG.OKTA_CLIENT_ID;
+  return h("details",{class:"admin"}, h("summary",{}, "Okta app (set by the person who shares this page)"),
+    h("div",{class:"field",style:"margin-top:10px"}, h("label",{for:"set-okiss"}, "Okta issuer"), iss),
+    h("div",{class:"field"}, h("label",{for:"set-okcid"}, "Okta client ID"), cid), oktaRequirements());
+}
+function gatewayRequirements(){
+  const code = t => h("code",{}, t);
+  return h("details",{class:"admin"}, h("summary",{}, "Gateway requirements (for the person who set up the gateway)"),
+    h("p",{class:"small"}, "This page calls the Omni Gateway straight from the browser, so the gateway needs a CORS policy. Add it to the MCP instance and move it to the top of the policy order."),
+    h("ol",{},
+      h("li",{}, "Origins: ", code(pageOrigin())),
+      h("li",{}, "Methods: ", code("POST, GET, DELETE, OPTIONS")),
+      h("li",{}, "Headers: ", code("authorization, content-type, accept, mcp-session-id, mcp-protocol-version")),
+      h("li",{}, "Exposed headers: ", code("mcp-session-id")),
+      h("li",{}, "Access control max age: ", code("600"))),
+    h("p",{class:"small"}, "In Okta, the sign-in redirect URI is ", code(redirectUri()), " and ", code(pageOrigin()), " must be a trusted origin with CORS enabled."));
+}
+function oktaRequirements(){
+  const code = t => h("code",{}, t);
+  return h("details",{class:"admin",open:true}, h("summary",{}, "What to set up in Okta"),
+    h("ol",{},
+      h("li",{}, "Create an OIDC app of type Single-Page App with the Authorization Code grant (PKCE is on for this type, and there is no client secret)."),
+      h("li",{}, "Sign-in redirect URI: ", code(redirectUri())),
+      h("li",{}, "Under Security, API, Trusted Origins add ", code(pageOrigin()), " with CORS enabled."),
+      h("li",{}, "Assign your users, and add this app to the access policy rule on the default authorization server with the scope mcp.access allowed.")));
+}
+const pageOrigin = () => location.protocol === "file:" ? "https://<your hosted address>" : location.origin;
+function showNotConfigured(){
+  hideAll(); $("#notconfigured").hidden = false;
+  const iss = h("input",{type:"text",id:"ok-iss",class:"mono",autocomplete:"off",spellcheck:"false",placeholder:"https://<OKTA_DOMAIN>/oauth2/default"});
+  const cid = h("input",{type:"text",id:"ok-cid",class:"mono",autocomplete:"off",spellcheck:"false",placeholder:"0oa…"});
+  const msg = h("div");
+  const form = h("form",{},
+    h("h1",{}, "Connect your Okta app"),
+    h("p",{class:"muted"}, "One-time step for the person who shares this page. Enter the issuer and the client ID of your Okta single-page app. They are not secrets."),
+    msg,
+    h("div",{class:"field"}, h("label",{for:"ok-iss"}, "Okta issuer"), iss, h("p",{class:"small muted"}, "Your authorization server, for example https://<OKTA_DOMAIN>/oauth2/default.")),
+    h("div",{class:"field"}, h("label",{for:"ok-cid"}, "Okta client ID"), cid),
+    h("div",{class:"row"}, h("button",{type:"submit"}, "Save and continue")),
+    h("p",{class:"small muted",style:"margin-top:12px"}, "This is remembered in this browser only. To build it into the page for everyone, set OKTA_ISSUER and OKTA_CLIENT_ID in the CONFIG block at the top of the file (on GitHub: open the file, select the pencil icon, change the two lines, and commit)."),
+    oktaRequirements());
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const i = iss.value.trim().replace(/\/$/, ""), c = cid.value.trim();
+    if (!/^https:\/\/\S+$/.test(i) || !c) { msg.replaceChildren(h("div",{class:"notice err",role:"alert"}, "Enter the issuer (starting with https://) and the client ID.")); return; }
+    localStorage.setItem(OKTAKEY, JSON.stringify({ issuer:i, clientId:c }));
+    location.reload();
+  });
+  $("#notconfigured").replaceChildren(form);
+}
+function showSettings(canCancel){
+  hideAll(); $("#settings").hidden = false;
+  const gw = h("input",{type:"text",id:"set-gw",class:"mono",autocomplete:"off",spellcheck:"false",placeholder:"https://<GATEWAY_HOST>/github-mcp/"});
+  const key = h("input",{type:"password",id:"set-key",class:"mono",autocomplete:"off",spellcheck:"false",placeholder:"sk-…"});
+  gw.value = S.gateway; key.value = S.key;
+  const remember = h("input",{type:"checkbox",id:"set-remember"}); remember.checked = !!localStorage.getItem(KEYKEY);
+  const msg = h("div"), out = h("div",{style:"margin-top:12px"});
+  const read = () => ({ gateway:withSlash(gw.value.trim()), key:key.value.trim() });
+  const problems = v => { const p = []; if (!/^https:\/\/\S+$/.test(v.gateway)) p.push("The gateway URL must start with https://."); if (!v.key) p.push("Enter your OpenAI API key."); return p; };
+  const form = h("form",{class:"card"},
+    h("h1",{}, canCancel ? "Settings" : "Set up the assistant"),
+    h("p",{class:"muted"}, "Enter the gateway URL and your OpenAI API key. They stay in this browser. Next you sign in with your company account."),
+    msg,
+    h("div",{class:"field"}, h("label",{for:"set-gw"}, "Omni Gateway MCP URL"), gw, h("p",{class:"small muted"}, "The public URL of the MCP instance, ending /github-mcp/.")),
+    h("div",{class:"field"}, h("label",{for:"set-key"}, "OpenAI API key"), key, h("p",{class:"small muted"}, "Use a key with a spend limit. It is sent only to OpenAI, from this browser.")),
+    h("label",{class:"switch block"}, remember, "Remember the key on this computer"),
+    h("div",{class:"row"}, h("button",{type:"submit"}, canCancel ? "Save" : "Save and sign in"),
+      h("button",{type:"button",class:"ghost",onclick:async () => {
+        const v = read(), p = problems(v);
+        if (p.length) { out.replaceChildren(h("div",{class:"notice err"}, p.join(" "))); return; }
+        out.replaceChildren(h("div",{class:"notice"}, "Testing…"));
+        const oa = await checkOpenAI(v.key); let gwr;
+        try { const r = await fetch(v.gateway, { method:"POST", headers:{ "Content-Type":"application/json", Accept:"application/json, text/event-stream", Authorization:"Bearer connection-test", "MCP-Protocol-Version":PROTOCOL }, body:"{}" });
+          gwr = "yes (the gateway answered HTTP " + r.status + (r.status === 401 ? ", which is expected before you sign in" : "") + ")"; }
+        catch (e) { gwr = "no. The browser could not read the gateway's reply, usually because its CORS policy does not allow this page yet (" + e.message + ")"; }
+        out.replaceChildren(h("div",{class:"notice" + (oa.startsWith("yes (") && gwr.startsWith("yes") ? "" : " err")}, h("div",{}, "OpenAI reachable: " + oa), h("div",{}, "Gateway reachable from this page: " + gwr)));
+      }}, "Test connection"),
+      canCancel ? h("button",{type:"button",class:"ghost",onclick:() => location.reload()}, "Cancel") : null),
+    out, OKTA_BAKED ? null : oktaSection(), gatewayRequirements());
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const v = read(), p = problems(v);
+    if (p.length) { msg.replaceChildren(h("div",{class:"notice err",role:"alert"}, p.map(x => h("div",{}, x)))); return; }
+    localStorage.setItem(SETKEY, JSON.stringify({ gateway:v.gateway }));
+    sessionStorage.removeItem(KEYKEY); localStorage.removeItem(KEYKEY);
+    (remember.checked ? localStorage : sessionStorage).setItem(KEYKEY, v.key);
+    S.gateway = v.gateway; S.key = v.key;
+    const oi = $("#set-okiss"), oc = $("#set-okcid");
+    if (oi && oc && oi.value.trim() && oc.value.trim()) { localStorage.setItem(OKTAKEY, JSON.stringify({ issuer:oi.value.trim().replace(/\/$/, ""), clientId:oc.value.trim() })); CONFIG.OKTA_ISSUER = oi.value.trim().replace(/\/$/, ""); CONFIG.OKTA_CLIENT_ID = oc.value.trim(); }
+    if (loadSession()) location.reload();
+    else if (location.protocol === "file:") showSignin();
+    else startLogin();   // settings saved: ask for the Okta sign-in straight away
+  });
+  $("#settings").replaceChildren(form);
+}
+function showSignin(message){
+  hideAll(); $("#signin").hidden = false;
+  if (message) $("#signin-error").replaceChildren(h("div",{class:"notice err",role:"alert"}, message));
+  $("#settings-btn").hidden = false;
+  if (location.protocol === "file:") {
+    $("#signin-error").replaceChildren(h("div",{class:"notice err",role:"alert"}, "Okta can only send you back to a web address, so this page has to be opened from its hosted address, not from a downloaded file."));
+    $("#signin-btn").disabled = true; return;
+  }
+  $("#signin-btn").addEventListener("click", startLogin);
+}
+async function checkConnection(){
+  const note = h("p",{class:"small muted"});
+  try {
+    const ok = await isConnected();
+    setChip(ok ? "ok" : "no");
+    if (!ok) { note.textContent = "Your GitHub account is not connected yet. The first time you ask about GitHub, I will give you a link to approve access, then carry on with your request."; $("#welcome").append(note); }
+  } catch (e) { if (e.kind) $("#welcome").append(errorBox(e)); }
+}
+function startChat(){
+  hideAll(); $("#chat").hidden = false; $("#composer").hidden = false;
+  for (const id of ["activity-switch","signout","settings-btn"]) $("#"+id).hidden = false;
+  $("#who").textContent = session.name || session.email || "";
+  const first = (session.name || session.email || "").split(/[ @]/)[0];
+  $("#hello").textContent = first ? "Hi " + first : "Hi";
+  setChip("");
+  const repo = isPlaceholder(CONFIG.DEFAULT_REPO) || !CONFIG.DEFAULT_REPO ? "my repositories" : CONFIG.DEFAULT_REPO;
+  const tips = ["Who am I on GitHub?", "Show me my repositories", "What issues are open in " + repo + "?", "Which issue should I tackle first?", "Create an issue to add rate limiting to the payment API"];
+  $("#suggest").replaceChildren(...tips.map(t => h("button",{type:"button",onclick:() => ask(t)}, t)));
+  $("#signout").addEventListener("click", signOut);
+  $("#show-activity").addEventListener("change", e => document.body.classList.toggle("show-activity", e.target.checked));
+  $("#form").addEventListener("submit", e => { e.preventDefault(); ask($("#input").value); });
+  $("#input").addEventListener("input", autosize);
+  $("#input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask($("#input").value); } });
+  $("#input").focus();
+  checkConnection();
+}
+async function boot(){
+  loadSettings();
+  if (location.protocol === "file:") $("#filebanner").replaceChildren(h("div",{class:"notice",role:"status"}, "You opened this page as a file. You can fill in the settings to see how it looks, but Okta sign-in only works when the page is opened from its hosted web address (for example on GitHub Pages)."));
+  $("#settings-btn").addEventListener("click", () => showSettings(true));
+  if (!oktaConfigured()) { showNotConfigured(); return; }
+  const params = new URLSearchParams(location.search);
+  if (params.has("code") || params.has("error")) {
+    try { session = await finishLogin(params); } catch (e) { showSignin(e.message); return; }
+  } else session = loadSession();
+  if (!settingsReady()) { showSettings(false); return; }          // first: the two settings
+  if (!session) {                                                   // then: sign in with Okta
+    if (sessionStorage.getItem(NOAUTO) || location.protocol === "file:") { showSignin(); return; }
+    startLogin(); return;
+  }
+  startChat();                                                      // finally: chat; GitHub approval is asked on the first GitHub task
+}
+boot();
+</script>
+</body>
+</html>
