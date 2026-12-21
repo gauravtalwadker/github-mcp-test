@@ -195,6 +195,7 @@ function parseJwt(t){
 }
 async function startLogin(){
   sessionStorage.removeItem(NOAUTO);
+  sessionStorage.setItem("ghassistant.loginAt", String(Date.now()));
   const verifier = rand(48), state = rand(16), nonce = rand(16);
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   sessionStorage.setItem(PKEY, JSON.stringify({ verifier, state, nonce }));
@@ -503,7 +504,8 @@ function hideAll(){ for (const id of ["notconfigured","settings","signin","chat"
 function oktaSection(){
   const iss = h("input",{type:"text",id:"set-okiss",class:"mono",autocomplete:"off",spellcheck:"false"}), cid = h("input",{type:"text",id:"set-okcid",class:"mono",autocomplete:"off",spellcheck:"false"});
   iss.value = isPlaceholder(CONFIG.OKTA_ISSUER) ? "" : CONFIG.OKTA_ISSUER; cid.value = isPlaceholder(CONFIG.OKTA_CLIENT_ID) ? "" : CONFIG.OKTA_CLIENT_ID;
-  return h("details",{class:"admin"}, h("summary",{}, "Okta app (set by the person who shares this page)"),
+  const recentFail = Date.now() - Number(sessionStorage.getItem("ghassistant.loginAt") || 0) < 600000;
+  return h("details",{class:"admin",open:recentFail}, h("summary",{}, "Okta app (set by the person who shares this page)"),
     h("div",{class:"field",style:"margin-top:10px"}, h("label",{for:"set-okiss"}, "Okta issuer"), iss),
     h("div",{class:"field"}, h("label",{for:"set-okcid"}, "Okta client ID"), cid), oktaRequirements());
 }
@@ -599,8 +601,17 @@ function showSettings(canCancel){
 }
 function showSignin(message){
   hideAll(); $("#signin").hidden = false;
+  $("#signin").querySelectorAll("details.admin").forEach(d => d.remove());
   if (message) $("#signin-error").replaceChildren(h("div",{class:"notice err",role:"alert"}, message));
   $("#settings-btn").hidden = false;
+  const code = t => h("code",{}, t);
+  $("#signin").append(h("details",{class:"admin"}, h("summary",{}, "Having trouble signing in? Settings in use"),
+    h("ol",{},
+      h("li",{}, "Okta issuer: ", code(CONFIG.OKTA_ISSUER)),
+      h("li",{}, "Okta client ID: ", code(CONFIG.OKTA_CLIENT_ID), " (it must be a Single-Page App, not the Postman app)"),
+      h("li",{}, "Sign-in redirect URI that must be registered in that app: ", code(redirectUri())),
+      h("li",{}, "Trusted origin (CORS enabled): ", code(pageOrigin()))),
+    h("p",{class:"small"}, "Change the issuer or client ID with the Settings button at the top.")));
   if (location.protocol === "file:") {
     $("#signin-error").replaceChildren(h("div",{class:"notice err",role:"alert"}, "Okta can only send you back to a web address, so this page has to be opened from its hosted address, not from a downloaded file."));
     $("#signin-btn").disabled = true; return;
@@ -644,7 +655,9 @@ async function boot(){
   } else session = loadSession();
   if (!settingsReady()) { showSettings(false); return; }          // first: the two settings
   if (!session) {                                                   // then: sign in with Okta
+    const lastTry = Number(sessionStorage.getItem("ghassistant.loginAt") || 0);
     if (sessionStorage.getItem(NOAUTO) || location.protocol === "file:") { showSignin(); return; }
+    if (Date.now() - lastTry < 120000) { showSignin("The sign-in did not complete. If Okta showed an error, check the Okta settings below, then try again."); return; }
     startLogin(); return;
   }
   startChat();                                                      // finally: chat; GitHub approval is asked on the first GitHub task
