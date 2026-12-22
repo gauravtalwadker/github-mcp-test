@@ -143,6 +143,7 @@ const CONFIG = {
   REDIRECT_URI: "",                                       // leave empty: the page's own address is used
   GATEWAY_URL: "",                                        // optional prefill, e.g. https://<GATEWAY_HOST>/github-mcp/
   DEFAULT_REPO: "",                                       // optional, e.g. <GITHUB_USER>/mulesoft-mcp-token-broker-demo
+  CONNECT_ON_LOGIN: true,                                 // true: ask the user to connect GitHub right after the Okta sign-in; false: only when they first ask
   MODEL: "gpt-4.1",                                       // a standard chat model with function calling
   OPENAI_BASE_URL: "https://api.openai.com/v1",
   ALLOWED_TOOLS: [
@@ -279,15 +280,27 @@ class Mcp {
     const headers = { "Content-Type":"application/json", Accept:"application/json, text/event-stream", Authorization:"Bearer " + this.token };
     if (this.sid) headers["Mcp-Session-Id"] = this.sid;
     if (this.sid || payload.method !== "initialize") headers["MCP-Protocol-Version"] = PROTOCOL;
-    let res;
-    try { res = await fetch(this.url, { method:"POST", headers, body:JSON.stringify(payload) }); }
-    catch (err) {
-      throw mcpError("cors", "The browser could not talk to the gateway. Most often the gateway's CORS policy does not allow this page yet. Open Settings, then Gateway requirements, for the exact values.",
-        { detail:"Gateway URL: " + this.url + "\nPage origin: " + location.origin + "\nBrowser message: " + err.message });
+    let res, text;
+    for (let attempt = 0; ; attempt++) {
+      try { res = await fetch(this.url, { method:"POST", headers, body:JSON.stringify(payload) }); }
+      catch (err) {
+        let reach;
+        try { await fetch(this.url, { method:"POST", mode:"no-cors", body:"{}" }); reach = "yes. The gateway answered, but the browser blocked the reply, so the reply carries no usable CORS headers"; }
+        catch { reach = "no. The browser could not reach the gateway at all (network, VPN or address problem)"; }
+        throw mcpError("cors", "The browser could not talk to the gateway. Most often the gateway's CORS policy does not allow this page yet. Open Settings, then Gateway requirements, for the exact values. For the exact reason, press F12 and read the red message in the Console tab.",
+          { detail:"Gateway URL: " + this.url + "\nPage origin: " + location.origin + "\nBrowser message: " + err.message + "\nGateway reachable without CORS: " + reach });
+      }
+      const sid = res.headers.get("Mcp-Session-Id"); if (sid) this.sid = sid;
+      text = await res.text();
+      // The gateway says the stored GitHub token was rejected (for example after a revoke) and asks the client to retry:
+      // the retry returns a fresh connect link. The rejected request was never run, so repeating it is safe.
+      if (res.status === 503 && /upstream_token_rejected/.test(text) && attempt < 2) { await new Promise(r => setTimeout(r, 1200)); continue; }
+      break;
     }
-    const sid = res.headers.get("Mcp-Session-Id"); if (sid) this.sid = sid;
-    const text = await res.text();
     if (!res.ok) {
+      const lm = text.match(LINK_RE); let link = null;
+      try { if (lm && new URL(lm[0]).origin === new URL(this.url).origin) link = lm[0]; } catch {}
+      if (link) throw mcpError("consent", "GitHub needs to be connected again.", { link, status:res.status });
       const auth = res.status === 401 || res.status === 403;
       throw mcpError(auth ? "auth" : "gateway", auth ? "The company gateway did not accept your session. Sign in again to continue." : "The gateway returned HTTP " + res.status + ".",
         { status:res.status, detail:scrub("HTTP " + res.status + "\nGateway URL: " + this.url + "\n" + text.slice(0, 800)) });
@@ -318,8 +331,9 @@ class Mcp {
   }
 }
 async function isConnected(){
-  const m = new Mcp(S.gateway, session.access_token); await m.initialize();
-  return (await m.listTools()).some(t => t.name !== AUTH_TOOL);
+  const m = new Mcp(S.gateway, session.access_token);
+  try { await m.initialize(); return (await m.listTools()).some(t => t.name !== AUTH_TOOL); }
+  catch (e) { if (e.kind === "consent") return false; throw e; }
 }
 
 /* ---------- Agent: OpenAI function calling in the browser, tools executed through the gateway ---------- */
@@ -345,6 +359,7 @@ function systemPrompt(){
     ghLogin ? "The user's GitHub login is " + ghLogin + ". Use it as the owner when the user names a repository without an owner."
             : "The user's GitHub login is not known yet. When a tool needs an owner and the user did not give one, call get_me first and use its login. Never guess an owner.",
     "For list_issues, state must be uppercase OPEN or CLOSED.",
+    "To cover all of the user's repositories, first call search_repositories with the query user:LOGIN (using the user's GitHub login), then check each repository by its exact name. Never use the login as a repository name.",
     "Before creating or changing anything (an issue or a comment), state exactly what you will do and wait for the user to confirm in their next message. Never delete, merge or push.",
     "If a tool call fails or is refused, say so in one sentence and quote the tool's error message in a short code span so the user can act on it.",
     isPlaceholder(CONFIG.DEFAULT_REPO) ? "" : "If the user does not name a repository, use " + CONFIG.DEFAULT_REPO + ".",
@@ -377,8 +392,10 @@ async function agentTurn(convo, hooks){
   const gwOrigin = new URL(S.gateway).origin;
   const link = t => { const m = String(t || "").match(LINK_RE); try { return m && new URL(m[0]).origin === gwOrigin ? m[0] : null; } catch { return null; } };
   hooks.status("Connecting to GitHub through the gateway");
-  await mcp.initialize();
-  const tools = await mcp.listTools(), names = tools.map(t => t.name);
+  let tools;
+  try { await mcp.initialize(); tools = await mcp.listTools(); }
+  catch (e) { if (e.kind === "consent") return { consent:e.link, text:"", trace }; throw e; }
+  const names = tools.map(t => t.name);
   if (names.includes(AUTH_TOOL) && !names.some(n => n !== AUTH_TOOL)) {
     let url = link((tools.find(t => t.name === AUTH_TOOL) || {}).description);
     if (!url) { const r = await mcp.call(AUTH_TOOL, {}); url = link(r.text); }
@@ -400,7 +417,7 @@ async function agentTurn(convo, hooks){
       let args = {}; try { args = JSON.parse(c.arguments || "{}"); } catch {}
       let text, error = null;
       try { const r = await mcp.call(c.name, args); text = r.text; if (r.isError) error = r.text; }
-      catch (e) { if (e.kind === "auth" || e.kind === "cors") throw e; text = error = "Error: " + (e.detail || e.message); }
+      catch (e) { if (e.kind === "consent") return { consent:e.link, text:"", trace }; if (e.kind === "auth" || e.kind === "cors") throw e; text = error = "Error: " + (e.detail || e.message); }
       const url = link(text); if (url) return { consent:url, text:"", trace };
       if (c.name === "get_me" && !error) { const m = text.match(/"login"\s*:\s*"([^"]+)"/); if (m) ghLogin = m[1]; }
       trace.push({ name:c.name, arguments:c.arguments || "{}", output:text.slice(0, 4000), error });
@@ -618,12 +635,59 @@ function showSignin(message){
   }
   $("#signin-btn").addEventListener("click", startLogin);
 }
+async function connectionInfo(){
+  const m = new Mcp(S.gateway, session.access_token); let tools;
+  try { await m.initialize(); tools = await m.listTools(); }
+  catch (e) { if (e.kind === "consent") return { connected:false, link:e.link }; throw e; }
+  const connected = tools.some(t => t.name !== AUTH_TOOL);
+  let link = null;
+  if (!connected) {
+    const d = (tools.find(t => t.name === AUTH_TOOL) || {}).description || "", mm = d.match(LINK_RE);
+    try { if (mm && new URL(mm[0]).origin === new URL(S.gateway).origin) link = mm[0]; } catch {}
+  }
+  return { connected, link };
+}
+function waitForConnection(onDone, state){
+  const started = Date.now();
+  const timer = setInterval(async () => {
+    if (Date.now() - started > 300000) { clearInterval(timer); state.textContent = "Still waiting. Select Connect GitHub to try again."; return; }
+    if (busy || !loadSession()) return;
+    try { if (await isConnected()) { clearInterval(timer); onDone(); } } catch {}
+  }, 3000);
+  return timer;
+}
+function connectBanner(){
+  const state = h("span",{class:"small muted"});
+  const fallback = h("a",{class:"small",hidden:true,target:"_blank",rel:"noopener noreferrer"}, "Open the GitHub page");
+  let timer = null;
+  const done = () => { setChip("ok"); card.replaceChildren(h("p",{}, h("strong",{}, "GitHub is connected.")), h("p",{class:"small muted"}, "You can ask your first question now.")); };
+  const btn = h("button",{type:"button",onclick:async () => {
+    const w = window.open("about:blank", "_blank");          // opened inside the click so the browser allows it
+    state.textContent = "Opening GitHub…";
+    try {
+      const info = await connectionInfo();
+      if (info.connected) { if (w) w.close(); done(); return; }
+      if (!info.link) throw mcpError("gateway", "The gateway did not give a connection link. Try again in a moment.");
+      if (w) w.location.href = info.link; else { fallback.href = info.link; fallback.hidden = false; }
+      state.textContent = "Waiting for you to approve in the new tab…";
+      if (timer) clearInterval(timer);
+      timer = waitForConnection(done, state);
+    } catch (e) { if (w) w.close(); state.textContent = e.friendly || e.message; }
+  }}, "Connect GitHub");
+  const card = h("div",{class:"consent"},
+    h("p",{}, h("strong",{}, "Connect your GitHub account")),
+    h("p",{class:"small muted"}, "You signed in with your company account. Next, connect GitHub: sign in there if asked, and approve access once. This page notices when you are done."),
+    h("div",{class:"row"}, btn, fallback, state));
+  window.addEventListener("focus", async () => { if (timer && !busy) { try { if (await isConnected()) { clearInterval(timer); timer = null; done(); } } catch {} } });
+  return card;
+}
 async function checkConnection(){
-  const note = h("p",{class:"small muted"});
   try {
-    const ok = await isConnected();
-    setChip(ok ? "ok" : "no");
-    if (!ok) { note.textContent = "Your GitHub account is not connected yet. The first time you ask about GitHub, I will give you a link to approve access, then carry on with your request."; $("#welcome").append(note); }
+    const info = await connectionInfo();
+    setChip(info.connected ? "ok" : "no");
+    if (info.connected) return;
+    if (info.link && CONFIG.CONNECT_ON_LOGIN) $("#welcome").insertBefore(connectBanner(), $("#suggest"));
+    else $("#welcome").append(h("p",{class:"small muted"}, "Your GitHub account is not connected yet. The first time you ask about GitHub, I will give you a link to approve access, then carry on with your request."));
   } catch (e) { if (e.kind) $("#welcome").append(errorBox(e)); }
 }
 function startChat(){
