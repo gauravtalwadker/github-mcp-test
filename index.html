@@ -300,6 +300,9 @@ class Mcp {
     if (!res.ok) {
       const lm = text.match(LINK_RE); let link = null;
       try { if (lm && new URL(lm[0]).origin === new URL(this.url).origin) link = lm[0]; } catch {}
+      if (!link) {   // the gateway can send only an authorization ID; the connect link is that ID on the gateway's approval address
+        try { const j = JSON.parse(text); if (j && j.error === "upstream_authorization_required" && j.authorization_id) link = new URL("oauth2/authorize?aid=" + encodeURIComponent(j.authorization_id), this.url).href; } catch {}
+      }
       if (link) throw mcpError("consent", "GitHub needs to be connected again.", { link, status:res.status });
       const auth = res.status === 401 || res.status === 403;
       throw mcpError(auth ? "auth" : "gateway", auth ? "The company gateway did not accept your session. Sign in again to continue." : "The gateway returned HTTP " + res.status + ".",
